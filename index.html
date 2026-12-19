@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Number Garden — a Sudoku-style math puzzle</title>
+<style>
+  :root{
+    --ink:#2f4632;
+    --ink-soft:#5c7a5e;
+    --paper:#fffdf4;
+    --plot:#fffef9;
+    --plot-line:#b9d3a8;
+    --given-bg:#dceccf;
+    --given-ink:#33512f;
+    --accent:#7a9b57;
+    --accent-dark:#5d7f3e;
+    --gold:#f2b33d;
+    --sel:#ffe9a8;
+    --peer:#f3f8ec;
+    --bad:#d9534f;
+    --bad-bg:#fdeceb;
+    --chip:#7a9b57;
+    --chip-done:#e9a13b;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    color:var(--ink);
+    background:linear-gradient(180deg,#eef6e9 0%,#e2f0d8 55%,#d5e8c8 100%);
+    min-height:100vh;
+    display:flex;flex-direction:column;align-items:center;
+    padding:14px 10px 34px;
+  }
+  header{text-align:center;margin:2px 0 8px}
+  header h1{font-size:30px;margin:0;letter-spacing:.5px}
+  header p{margin:3px 0 0;color:var(--ink-soft);font-size:14px}
+  .tabs{display:flex;gap:8px;margin:10px 0 6px;flex-wrap:wrap;justify-content:center}
+  .tab{
+    border:2px solid var(--accent);background:#fff;color:var(--accent-dark);
+    border-radius:999px;padding:9px 16px;font-size:15px;font-weight:600;cursor:pointer;
+    min-height:44px;
+  }
+  .tab.active{background:var(--accent);color:#fff}
+  .tab small{display:block;font-size:11px;font-weight:400;opacity:.85}
+  .status{
+    display:flex;gap:14px;flex-wrap:wrap;justify-content:center;align-items:center;
+    font-size:14px;color:var(--ink-soft);margin:6px 0 10px;min-height:20px;
+  }
+  .status b{color:var(--ink)}
+  .icon-btn{
+    border:1.5px solid var(--plot-line);background:#fff;border-radius:10px;
+    font-size:16px;padding:6px 10px;cursor:pointer;min-height:40px;min-width:44px;
+  }
+  #boardWrap{width:min(94vw,470px)}
+  #board{display:grid;gap:4px}
+  .cell{
+    position:relative;border:2px solid var(--plot-line);border-radius:9px;background:var(--plot);
+    aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;
+    font-size:clamp(19px,6vw,27px);font-weight:600;cursor:pointer;user-select:none;
+    color:var(--ink);padding:0;
+  }
+  .cell.peer{background:var(--peer)}
+  .cell.same{ background:#fdf3d0 }
+  .cell.sel{border-color:var(--gold);background:var(--sel);box-shadow:0 0 0 2px var(--gold) inset}
+  .cell.given{background:var(--given-bg);color:var(--given-ink);font-weight:800;cursor:default}
+  .cell.hinted{background:#fdeed3;color:#7a5410;font-weight:800;cursor:default}
+  .cell.conflict{background:var(--bad-bg);color:var(--bad)}
+  .cell.wrong{animation:shake .35s}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+  .cell .notes{
+    display:grid;grid-template-columns:repeat(3,1fr);width:88%;height:88%;
+    font-size:clamp(8px,2.4vw,11px);font-weight:400;color:var(--ink-soft);line-height:1;
+  }
+  .cell .notes span{display:flex;align-items:center;justify-content:center}
+  .target{
+    display:flex;align-items:center;justify-content:center;border-radius:9px;
+    background:var(--chip);color:#fff;font-weight:700;font-size:clamp(13px,4vw,17px);
+    aspect-ratio:1/1;user-select:none;
+  }
+  .target.done{background:var(--chip-done)}
+  .target.corner{background:transparent}
+  #msg{min-height:22px;text-align:center;font-size:14px;color:var(--ink-soft);margin:10px 0 2px;width:min(94vw,470px)}
+  #pad{
+    display:flex;flex-wrap:wrap;gap:7px;justify-content:center;
+    width:min(94vw,470px);margin-top:8px;
+  }
+  .pad-btn{
+    flex:1 1 17%;max-width:64px;min-height:54px;border-radius:12px;cursor:pointer;
+    border:2px solid var(--accent);background:#fff;color:var(--accent-dark);
+    font-size:21px;font-weight:700;
+  }
+  .pad-btn:active{background:var(--sel)}
+  .pad-btn.erase{color:var(--bad);border-color:#e3a49f}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px;width:min(94vw,470px)}
+  .ctl{
+    flex:1 1 30%;min-height:48px;border-radius:12px;cursor:pointer;font-size:15px;font-weight:600;
+    border:2px solid var(--plot-line);background:#fff;color:var(--ink);
+  }
+  .ctl.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .ctl.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .ctl:disabled{opacity:.45;cursor:default}
+  .howto{
+    width:min(94vw,470px);margin-top:20px;background:rgba(255,255,255,.65);
+    border:1.5px solid var(--plot-line);border-radius:14px;padding:12px 16px;font-size:14px;line-height:1.5;
+  }
+  .howto h2{font-size:16px;margin:0 0 6px}
+  .howto ul{margin:6px 0;padding-left:18px}
+  #winOverlay{
+    position:fixed;inset:0;background:rgba(38,58,40,.55);display:none;
+    align-items:center;justify-content:center;z-index:10;padding:16px;
+  }
+  #winOverlay.show{display:flex}
+  .win-card{
+    background:var(--paper);border-radius:18px;padding:24px 26px;text-align:center;
+    max-width:360px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.25);
+  }
+  .win-card h2{margin:0 0 6px;font-size:24px}
+  .win-card p{margin:4px 0;color:var(--ink-soft)}
+  .win-card .big{font-size:30px;margin:10px 0 2px}
+  .win-card button{
+    margin-top:14px;background:var(--accent);color:#fff;border:none;border-radius:12px;
+    padding:13px 22px;font-size:16px;font-weight:700;cursor:pointer;min-height:48px;width:100%;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>🌻 Number Garden</h1>
+  <p>A Sudoku-style math puzzle. Plant the digits, match the sums.</p>
+</header>
+
+<div class="tabs" id="tabs">
+  <button class="tab" data-size="4">🌱 Sprout<small>4 × 4 · digits 1–7</small></button>
+  <button class="tab" data-size="5">🌿 Bloom<small>5 × 5 · digits 1–8</small></button>
+  <button class="tab" data-size="6">🌳 Full Garden<small>6 × 6 · digits 1–9</small></button>
+</div>
+
+<div class="status">
+  <span>⏱ <b id="statTime">0:00</b></span>
+  <span>🏆 Best: <b id="statBest">—</b></span>
+  <span>🔥 Streak: <b id="statStreak">0</b></span>
+  <button class="icon-btn" id="muteBtn" title="Sound on/off">🔊</button>
+</div>
+
+<div id="boardWrap"><div id="board"></div></div>
+<div id="msg">Pick a difficulty and tap a plot to start planting.</div>
+
+<div id="pad"></div>
+
+<div class="controls">
+  <button class="ctl" id="notesBtn">✏️ Notes</button>
+  <button class="ctl" id="hintBtn">💡 Hint (3)</button>
+  <button class="ctl" id="checkBtn">✔ Check</button>
+  <button class="ctl primary" id="newBtn">🌱 New Puzzle</button>
+</div>
+
+<div class="howto">
+  <h2>How to play</h2>
+  <ul>
+    <li>Every <b>row</b> and <b>column</b> must add up to the number on its green tag.</li>
+    <li>No digit may repeat inside a row or a column.</li>
+    <li>Dark-green plots are already planted — they can't be changed.</li>
+    <li>Every puzzle has <b>exactly one</b> solution. If a row or column can still hit its sum, you're on the right track.</li>
+  </ul>
+  <b>On a phone:</b> tap a plot, then tap a digit on the pad. ✏️ Notes lets you pencil in maybes; 💡 Hint plants one correct digit (3 per puzzle); ✔ Check flags anything planted in the wrong plot.<br>
+  <b>On a keyboard:</b> click a plot or use the arrow keys, type a digit, <b>Backspace</b> clears, <b>N</b> toggles notes, <b>H</b> uses a hint.
+</div>
+
+<div id="winOverlay">
+  <div class="win-card">
+    <h2>🌻 Garden Complete!</h2>
+    <div class="big" id="winTime">0:00</div>
+    <p id="winDetail"></p>
+    <p id="winBest"></p>
+    <button id="winNext">Plant Another Puzzle 🌱</button>
+  </div>
+</div>
+
+<script>
+/*CORE-START*/
+'use strict';
+/* Number Garden — pure puzzle logic (no DOM). Extracted by test-headless.js.
+   Design note: the digit pool is 3 larger than the grid (4x4 -> 1..7,
+   5x5 -> 1..8, 6x6 -> 1..9). If the pool equalled the grid size, every row
+   would be a permutation of the same digits and every row/column sum would
+   be identical, making the sum clues meaningless. */
+var NG_MAXDIGIT = {4: 7, 5: 8, 6: 9};
+var NG_GIVENS   = {4: 8, 5: 10, 6: 12}; /* target givens left after digging */
+
+function ngMulberry32(seed) {
+  var a = seed >>> 0 || 1;
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    var t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function ngShuffle(arr, rng) {
+  for (var i = arr.length - 1; i > 0; i--) {
+    var j = Math.floor(rng() * (i + 1));
+    var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+  }
+  return arr;
+}
+
+/* Fill an NxN grid: every row/column holds distinct digits from 1..maxDigit. */
+function ngGenerateSolved(size, rng) {
+  var maxD = NG_MAXDIGIT[size];
+  var grid = [], rowUsed = [], colUsed = [], r, c;
+  for (r = 0; r < size; r++) {
+    grid.push(new Array(size).fill(0));
+    rowUsed.push(new Set()); colUsed.push(new Set());
+  }
+  function fill(pos) {
+    if (pos === size * size) return true;
+    var rr = Math.floor(pos / size), cc = pos % size;
+    var digits = [];
+    for (var d = 1; d <= maxD; d++) digits.push(d);
+    ngShuffle(digits, rng);
+    for (var k = 0; k < digits.length; k++) {
+      var dig = digits[k];
+      if (!rowUsed[rr].has(dig) && !colUsed[cc].has(dig)) {
+        grid[rr][cc] = dig; rowUsed[rr].add(dig); colUsed[cc].add(dig);
+        if (fill(pos + 1)) return true;
+        grid[rr][cc] = 0; rowUsed[rr].delete(dig); colUsed[cc].delete(dig);
+      }
+    }
+    return false;
+  }
+  fill(0);
+  return grid;
+}
+
+/* Can a line (row or column) still reach its target?
+   sum = current sum, blanksLeft = empty cells after the tentative move,
+   usedMask = digits already used in the line (bit d set = digit d used). */
+function ngLineOK(sum, blanksLeft, target, usedMask, maxD, fullMask) {
+  var need = target - sum;
+  if (blanksLeft === 0) return need === 0;
+  if (need <= 0) return false;
+  var avail = fullMask & ~usedMask;
+  var ds = [], d;
+  for (d = 1; d <= maxD; d++) if (avail & (1 << d)) ds.push(d);
+  if (ds.length < blanksLeft) return false;
+  var mn = 0, mx = 0, i;
+  for (i = 0; i < blanksLeft; i++) { mn += ds[i]; mx += ds[ds.length - 1 - i]; }
+  return need >= mn && need <= mx;
+}
+
+/* Find up to `limit` solutions of a puzzle. Returns an array of grids.
+   puzzle cells: 0 = blank. Enforces distinct digits per row/col and the
+   exact row/col sums. Uses MRV cell choice + sum-feasibility pruning. */
+function ngSolveAll(puzzle, size, rowTargets, colTargets, limit) {
+  var maxD = NG_MAXDIGIT[size];
+  var fullMask = 0, d, r, c;
+  for (d = 1; d <= maxD; d++) fullMask |= (1 << d);
+  var g = puzzle.map(function (row) { return row.slice(); });
+  var rowMask = new Array(size).fill(0), colMask = new Array(size).fill(0);
+  var rowSum = new Array(size).fill(0), colSum = new Array(size).fill(0);
+  var rowBlanks = new Array(size).fill(0), colBlanks = new Array(size).fill(0);
+  var blanks = [];
+  for (r = 0; r < size; r++) for (c = 0; c < size; c++) {
+    var v = g[r][c];
+    if (v) {
+      if (rowMask[r] & (1 << v)) return []; /* duplicate given */
+      if (colMask[c] & (1 << v)) return [];
+      rowMask[r] |= (1 << v); colMask[c] |= (1 << v);
+      rowSum[r] += v; colSum[c] += v;
+    } else { blanks.push([r, c]); rowBlanks[r]++; colBlanks[c]++; }
+  }
+  for (r = 0; r < size; r++) {
+    if (!ngLineOK(rowSum[r], rowBlanks[r], rowTargets[r], rowMask[r], maxD, fullMask)) return [];
+    if (!ngLineOK(colSum[r], colBlanks[r], colTargets[r], colMask[r], maxD, fullMask)) return [];
+  }
+  var solutions = [];
+  function okAfter(rr, cc, dig) {
+    return ngLineOK(rowSum[rr] + dig, rowBlanks[rr] - 1, rowTargets[rr], rowMask[rr] | (1 << dig), maxD, fullMask) &&
+           ngLineOK(colSum[cc] + dig, colBlanks[cc] - 1, colTargets[cc], colMask[cc] | (1 << dig), maxD, fullMask);
+  }
+  function search() {
+    if (solutions.length >= limit) return;
+    var best = -1, bestCands = null, i, rr, cc;
+    for (i = 0; i < blanks.length; i++) {
+      rr = blanks[i][0]; cc = blanks[i][1];
+      if (g[rr][cc]) continue;
+      var avail = fullMask & ~rowMask[rr] & ~colMask[cc];
+      var cands = [];
+      for (var dig = 1; dig <= maxD; dig++) {
+        if ((avail & (1 << dig)) && okAfter(rr, cc, dig)) cands.push(dig);
+      }
+      if (cands.length === 0) return;
+      if (!bestCands || cands.length < bestCands.length) {
+        best = i; bestCands = cands;
+        if (cands.length === 1) break;
+      }
+    }
+    if (best === -1) { /* no blanks left: verify sums before counting */
+      for (r = 0; r < size; r++) {
+        if (rowSum[r] !== rowTargets[r] || colSum[r] !== colTargets[r]) return;
+      }
+      solutions.push(g.map(function (row) { return row.slice(); }));
+      return;
+    }
+    rr = blanks[best][0]; cc = blanks[best][1];
+    for (var k = 0; k < bestCands.length; k++) {
+      var dig2 = bestCands[k];
+      g[rr][cc] = dig2;
+      rowMask[rr] |= (1 << dig2); colMask[cc] |= (1 << dig2);
+      rowSum[rr] += dig2; colSum[cc] += dig2;
+      rowBlanks[rr]--; colBlanks[cc]--;
+      search();
+      g[rr][cc] = 0;
+      rowMask[rr] &= ~(1 << dig2); colMask[cc] &= ~(1 << dig2);
+      rowSum[rr] -= dig2; colSum[cc] -= dig2;
+      rowBlanks[rr]++; colBlanks[cc]++;
+      if (solutions.length >= limit) return;
+    }
+  }
+  search();
+  return solutions;
+}
+
+/* Generate a puzzle with a guaranteed unique solution.
+   Build a full grid, take its row/col sums as targets, then dig out cells —
+   a cell stays dug only if the puzzle still has exactly one solution. */
+function ngGeneratePuzzle(size, seed) {
+  var rng = ngMulberry32(seed);
+  var solution = ngGenerateSolved(size, rng);
+  var rowTargets = solution.map(function (row) {
+    return row.reduce(function (a, b) { return a + b; }, 0);
+  });
+  var colTargets = [], c, r;
+  for (c = 0; c < size; c++) {
+    var s = 0;
+    for (r = 0; r < size; r++) s += solution[r][c];
+    colTargets.push(s);
+  }
+  var puzzle = solution.map(function (row) { return row.slice(); });
+  var target = NG_GIVENS[size];
+  var givens = size * size;
+  for (var pass = 0; pass < 6 && givens > target; pass++) {
+    var cells = [];
+    for (r = 0; r < size; r++) for (c = 0; c < size; c++) {
+      if (puzzle[r][c]) cells.push([r, c]);
+    }
+    ngShuffle(cells, rng);
+    var progressed = false;
+    for (var i = 0; i < cells.length && givens > target; i++) {
+      var rr = cells[i][0], cc = cells[i][1], saved = puzzle[rr][cc];
+      puzzle[rr][cc] = 0;
+      if (ngSolveAll(puzzle, size, rowTargets, colTargets, 2).length === 1) {
+        givens--; progressed = true;
+      } else {
+        puzzle[rr][cc] = saved;
+      }
+    }
+    if (!progressed) break;
+  }
+  return {
+    size: size, solution: solution, puzzle: puzzle,
+    rowTargets: rowTargets, colTargets: colTargets, givens: givens
+  };
+}
+
+/* Win = full grid, no repeats in any row/col, every sum on target. */
+function ngIsWin(grid, size, rowTargets, colTargets) {
+  var r, c, v;
+  for (r = 0; r < size; r++) {
+    var seen = {}, sum = 0;
+    for (c = 0; c < size; c++) {
+      v = grid[r][c];
+      if (!v || seen[v]) return false;
+      seen[v] = 1; sum += v;
+    }
+    if (sum !== rowTargets[r]) return false;
+  }
+  for (c = 0; c < size; c++) {
+    var seenC = {}, sumC = 0;
+    for (r = 0; r < size; r++) {
+      v = grid[r][c];
+      if (!v || seenC[v]) return false;
+      seenC[v] = 1; sumC += v;
+    }
+    if (sumC !== colTargets[c]) return false;
+  }
+  return true;
+}
+
+/* A hint = one empty (or wrong) cell's correct digit, from the solution. */
+function ngHint(grid, solution, size, rng) {
+  var open = [], r, c;
+  for (r = 0; r < size; r++) for (c = 0; c < size; c++) {
+    if (grid[r][c] !== solution[r][c]) open.push([r, c]);
+  }
+  if (!open.length) return null;
+  var pick = open[Math.floor(rng() * open.length)];
+  return { r: pick[0], c: pick[1], d: solution[pick[0]][pick[1]] };
+}
+/*CORE-END*/
+</script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var boardEl = $('board'), padEl = $('pad'), msgEl = $('msg');
+  var NAMES = { 4: 'Sprout', 5: 'Bloom', 6: 'Full Garden' };
+  var HINTS_PER_PUZZLE = 3;
+
+  var S = {
+    size: 4, data: null, grid: [], given: [], locked: [],
+    notes: {}, sel: null, notesMode: false,
+    hintsLeft: HINTS_PER_PUZZLE, hintsUsed: 0, checksUsed: 0,
+    started: false, startStamp: 0, elapsedMs: 0, timerId: null, over: false,
+    muted: localStorage.getItem('ng_muted') === '1',
+    entries: 0
+  };
+
+  /* ---------- audio: subtle WebAudio blips ---------- */
+  var AC = null;
+  function ac() {
+    if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } }
+    if (AC && AC.state === 'suspended') AC.resume();
+    return AC;
+  }
+  function blip(freq, dur, type, vol, when) {
+    if (S.muted) return;
+    var ctx = ac(); if (!ctx) return;
+    var t = ctx.currentTime + (when || 0);
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type || 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol || 0.08, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(ctx.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  function sndPlace() { blip(540, 0.09, 'sine', 0.09); }
+  function sndErase() { blip(300, 0.07, 'sine', 0.06); }
+  function sndBad() { blip(150, 0.16, 'square', 0.05); }
+  function sndWin() { [523, 659, 784, 1046].forEach(function (f, i) { blip(f, 0.22, 'sine', 0.09, i * 0.11); }); }
+
+  /* ---------- persistence ---------- */
+  function lsGet(k, d) { var v = localStorage.getItem(k); return v === null ? d : v; }
+  function bestKey(size) { return 'ng_best_' + size; }
+  function fmt(ms) {
+    var s = Math.floor(ms / 1000);
+    return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+  }
+  function refreshStats() {
+    var b = lsGet(bestKey(S.size), null);
+    $('statBest').textContent = b === null ? '—' : fmt(parseInt(b, 10));
+    $('statStreak').textContent = lsGet('ng_streak', '0');
+    $('muteBtn').textContent = S.muted ? '🔇' : '🔊';
+  }
+
+  /* ---------- puzzle lifecycle ---------- */
+  function newPuzzle(size) {
+    /* giving up mid-puzzle (with real effort in) breaks the streak */
+    if (S.data && !S.over && S.entries >= 5) {
+      localStorage.setItem('ng_streak', '0');
+    }
+    S.size = size;
+    var seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0;
+    S.data = ngGeneratePuzzle(size, seed);
+    S.grid = S.data.puzzle.map(function (row) { return row.slice(); });
+    S.given = S.data.puzzle.map(function (row) {
+      return row.map(function (v) { return v !== 0; });
+    });
+    S.locked = S.given.map(function (row) { return row.slice(); });
+    S.notes = {};
+    S.sel = null; S.notesMode = false;
+    S.hintsLeft = HINTS_PER_PUZZLE; S.hintsUsed = 0; S.checksUsed = 0;
+    S.started = false; S.elapsedMs = 0; S.over = false; S.entries = 0;
+    stopTimer();
+    $('statTime').textContent = '0:00';
+    document.querySelectorAll('.tab').forEach(function (t) {
+      t.classList.toggle('active', parseInt(t.getAttribute('data-size'), 10) === size);
+    });
+    $('notesBtn').classList.remove('on');
+    $('winOverlay').classList.remove('show');
+    buildBoard(); buildPad(); updateHintBtn(); refreshStats();
+    setMsg(NAMES[size] + ' garden planted. Tap a plot, then a digit. Every puzzle has exactly one solution.');
+  }
+
+  function startTimerIfNeeded() {
+    if (S.started || S.over) return;
+    S.started = true; S.startStamp = Date.now();
+    S.timerId = setInterval(function () {
+      S.elapsedMs = Date.now() - S.startStamp;
+      $('statTime').textContent = fmt(S.elapsedMs);
+    }, 400);
+  }
+  function stopTimer() { if (S.timerId) { clearInterval(S.timerId); S.timerId = null; } }
+
+  /* ---------- board rendering ---------- */
+  function key(r, c) { return r + ',' + c; }
+  function buildBoard() {
+    var n = S.size;
+    boardEl.style.gridTemplateColumns = 'repeat(' + n + ', 1fr) 0.55fr';
+    boardEl.innerHTML = '';
+    for (var r = 0; r < n; r++) {
+      for (var c = 0; c < n; c++) (function (rr, cc) {
+        var b = document.createElement('button');
+        b.className = 'cell'; b.type = 'button';
+        b.setAttribute('data-r', rr); b.setAttribute('data-c', cc);
+        b.addEventListener('click', function () { select(rr, cc); });
+        boardEl.appendChild(b);
+      })(r, c);
+      var rt = document.createElement('div');
+      rt.className = 'target'; rt.id = 'rt' + r;
+      rt.textContent = S.data.rowTargets[r];
+      boardEl.appendChild(rt);
+    }
+    for (var c2 = 0; c2 < n; c2++) {
+      var ct = document.createElement('div');
+      ct.className = 'target'; ct.id = 'ct' + c2;
+      ct.textContent = S.data.colTargets[c2];
+      boardEl.appendChild(ct);
+    }
+    var corner = document.createElement('div');
+    corner.className = 'target corner';
+    boardEl.appendChild(corner);
+    render();
+  }
+
+  function conflicts() {
+    /* map "r,c" -> true for placed digits duplicated in their row/col */
+    var bad = {}, n = S.size, r, c, v;
+    for (r = 0; r < n; r++) {
+      var seen = {};
+      for (c = 0; c < n; c++) {
+        v = S.grid[r][c];
+        if (!v) continue;
+        if (seen[v] !== undefined) { bad[key(r, c)] = 1; bad[key(r, seen[v])] = 1; }
+        else seen[v] = c;
+      }
+    }
+    for (c = 0; c < n; c++) {
+      var seenC = {};
+      for (r = 0; r < n; r++) {
+        v = S.grid[r][c];
+        if (!v) continue;
+        if (seenC[v] !== undefined) { bad[key(r, c)] = 1; bad[key(seenC[v], c)] = 1; }
+        else seenC[v] = r;
+      }
+    }
+    return bad;
+  }
+
+  function lineDone(isRow, idx) {
+    var n = S.size, sum = 0, seen = {}, i, v;
+    for (i = 0; i < n; i++) {
+      v = isRow ? S.grid[idx][i] : S.grid[i][idx];
+      if (!v || seen[v]) return false;
+      seen[v] = 1; sum += v;
+    }
+    return sum === (isRow ? S.data.rowTargets[idx] : S.data.colTargets[idx]);
+  }
+
+  function render() {
+    var bad = conflicts();
+    var selVal = S.sel ? S.grid[S.sel[0]][S.sel[1]] : 0;
+    boardEl.querySelectorAll('.cell').forEach(function (el) {
+      var r = parseInt(el.getAttribute('data-r'), 10);
+      var c = parseInt(el.getAttribute('data-c'), 10);
+      var v = S.grid[r][c];
+      el.className = 'cell';
+      if (S.sel && (S.sel[0] === r || S.sel[1] === c) && !(S.sel[0] === r && S.sel[1] === c)) el.classList.add('peer');
+      if (v && selVal && v === selVal && !(S.sel[0] === r && S.sel[1] === c)) el.classList.add('same');
+      if (S.sel && S.sel[0] === r && S.sel[1] === c) el.classList.add('sel');
+      if (S.given[r][c]) el.classList.add('given');
+      else if (S.locked[r][c]) el.classList.add('hinted');
+      if (bad[key(r, c)]) el.classList.add('conflict');
+      var notes = S.notes[key(r, c)];
+      if (v) {
+        el.textContent = v;
+      } else if (notes && notes.length) {
+        var html = '<span class="notes">';
+        for (var d = 1; d <= NG_MAXDIGIT[S.size]; d++) {
+          html += '<span>' + (notes.indexOf(d) !== -1 ? d : '') + '</span>';
+        }
+        el.innerHTML = html + '</span>';
+      } else {
+        el.textContent = '';
+      }
+    });
+    for (var i = 0; i < S.size; i++) {
+      $('rt' + i).classList.toggle('done', lineDone(true, i));
+      $('ct' + i).classList.toggle('done', lineDone(false, i));
+    }
+  }
+
+  function buildPad() {
+    padEl.innerHTML = '';
+    var maxD = NG_MAXDIGIT[S.size];
+    for (var d = 1; d <= maxD; d++) (function (dig) {
+      var b = document.createElement('button');
+      b.className = 'pad-btn'; b.type = 'button'; b.textContent = dig;
+      b.addEventListener('click', function () { inputDigit(dig); });
+      padEl.appendChild(b);
+    })(d);
+    var e = document.createElement('button');
+    e.className = 'pad-btn erase'; e.type = 'button'; e.textContent = '⌫';
+    e.addEventListener('click', eraseSel);
+    padEl.appendChild(e);
+  }
+
+  /* ---------- input ---------- */
+  function select(r, c) { S.sel = [r, c]; render(); }
+  function setMsg(t) { msgEl.textContent = t; }
+
+  function inputDigit(d) {
+    if (!S.sel || S.over) { setMsg('Tap a plot first, then a digit.'); return; }
+    var r = S.sel[0], c = S.sel[1];
+    if (S.locked[r][c]) {
+      setMsg(S.given[r][c] ? 'That plot was already planted — it can\'t be changed.' : 'That digit came from a hint — it stays.');
+      sndBad(); return;
+    }
+    startTimerIfNeeded();
+    if (S.notesMode) {
+      var k = key(r, c);
+      if (S.grid[r][c]) { setMsg('That plot already has a digit — clear it before pencilling notes.'); return; }
+      var arr = S.notes[k] || [];
+      var i = arr.indexOf(d);
+      if (i === -1) arr.push(d); else arr.splice(i, 1);
+      arr.sort(function (a, b) { return a - b; });
+      S.notes[k] = arr;
+      render(); return;
+    }
+    S.grid[r][c] = d;
+    delete S.notes[key(r, c)];
+    S.entries++;
+    /* clear this digit from notes in the same row/col (housekeeping) */
+    var n = S.size, i2;
+    for (i2 = 0; i2 < n; i2++) {
+      scrubNote(r, i2, d); scrubNote(i2, c, d);
+    }
+    sndPlace();
+    render();
+    if (conflicts()[key(r, c)]) {
+      setMsg('Careful — ' + d + ' already grows in that ' + 'row or column.');
+      sndBad();
+    } else {
+      setMsg('');
+    }
+    checkWin();
+  }
+  function scrubNote(r, c, d) {
+    var arr = S.notes[key(r, c)];
+    if (!arr) return;
+    var i = arr.indexOf(d);
+    if (i !== -1) arr.splice(i, 1);
+  }
+  function eraseSel() {
+    if (!S.sel || S.over) return;
+    var r = S.sel[0], c = S.sel[1];
+    if (S.locked[r][c]) { setMsg('That plot is locked in.'); sndBad(); return; }
+    if (S.grid[r][c] || (S.notes[key(r, c)] || []).length) {
+      S.grid[r][c] = 0; delete S.notes[key(r, c)];
+      sndErase(); render();
+    }
+  }
+
+  function checkWin() {
+    if (!ngIsWin(S.grid, S.size, S.data.rowTargets, S.data.colTargets)) return;
+    S.over = true; stopTimer();
+    if (S.started) S.elapsedMs = Date.now() - S.startStamp;
+    sndWin();
+    var prevBest = lsGet(bestKey(S.size), null);
+    var isBest = prevBest === null || S.elapsedMs < parseInt(prevBest, 10);
+    if (isBest) localStorage.setItem(bestKey(S.size), String(S.elapsedMs));
+    var streak = parseInt(lsGet('ng_streak', '0'), 10) + 1;
+    localStorage.setItem('ng_streak', String(streak));
+    $('winTime').textContent = fmt(S.elapsedMs);
+    $('winDetail').textContent = NAMES[S.size] + ' · ' + S.data.givens + ' givens · ' +
+      S.hintsUsed + ' hint' + (S.hintsUsed === 1 ? '' : 's') + ' · ' +
+      S.checksUsed + ' check' + (S.checksUsed === 1 ? '' : 's');
+    $('winBest').textContent = isBest ? '🏆 New best time for ' + NAMES[S.size] + '!' :
+      'Best for ' + NAMES[S.size] + ': ' + fmt(parseInt(lsGet(bestKey(S.size), '0'), 10)) +
+      ' · 🔥 Streak: ' + streak;
+    $('winOverlay').classList.add('show');
+    refreshStats();
+  }
+
+  /* ---------- controls ---------- */
+  function updateHintBtn() { $('hintBtn').textContent = '💡 Hint (' + S.hintsLeft + ')'; $('hintBtn').disabled = S.hintsLeft <= 0; }
+  $('notesBtn').addEventListener('click', function () {
+    S.notesMode = !S.notesMode;
+    this.classList.toggle('on', S.notesMode);
+    setMsg(S.notesMode ? 'Notes mode: digits pencil in as maybes.' : 'Notes off.');
+  });
+  $('hintBtn').addEventListener('click', function () {
+    if (S.over) return;
+    if (S.hintsLeft <= 0) { setMsg('No hints left in this garden.'); return; }
+    var h = ngHint(S.grid, S.data.solution, S.size, Math.random);
+    if (!h) { setMsg('Nothing left to hint — the garden is correct so far.'); return; }
+    startTimerIfNeeded();
+    S.grid[h.r][h.c] = h.d; S.locked[h.r][h.c] = true;
+    delete S.notes[key(h.r, h.c)];
+    S.hintsLeft--; S.hintsUsed++;
+    S.sel = [h.r, h.c];
+    sndPlace(); updateHintBtn(); render();
+    setMsg('💡 Planted a ' + h.d + ' for you.');
+    checkWin();
+  });
+  $('checkBtn').addEventListener('click', function () {
+    if (S.over || !S.data) return;
+    S.checksUsed++;
+    var wrong = [];
+    for (var r = 0; r < S.size; r++) for (var c = 0; c < S.size; c++) {
+      if (S.grid[r][c] && S.grid[r][c] !== S.data.solution[r][c]) wrong.push([r, c]);
+    }
+    if (!wrong.length) {
+      setMsg('✔ Everything planted so far is in the right plot.');
+      sndPlace(); return;
+    }
+    sndBad();
+    setMsg('✔ ' + wrong.length + ' digit' + (wrong.length === 1 ? ' is' : 's are') + ' in the wrong plot (shaking).');
+    boardEl.querySelectorAll('.cell').forEach(function (el) {
+      var r = parseInt(el.getAttribute('data-r'), 10);
+      var c = parseInt(el.getAttribute('data-c'), 10);
+      for (var i = 0; i < wrong.length; i++) {
+        if (wrong[i][0] === r && wrong[i][1] === c) el.classList.add('wrong', 'conflict');
+      }
+    });
+    setTimeout(render, 1300);
+  });
+  $('newBtn').addEventListener('click', function () { newPuzzle(S.size); });
+  $('winNext').addEventListener('click', function () { newPuzzle(S.size); });
+  $('muteBtn').addEventListener('click', function () {
+    S.muted = !S.muted;
+    localStorage.setItem('ng_muted', S.muted ? '1' : '0');
+    refreshStats();
+    if (!S.muted) sndPlace();
+  });
+  document.querySelectorAll('.tab').forEach(function (t) {
+    t.addEventListener('click', function () { newPuzzle(parseInt(t.getAttribute('data-size'), 10)); });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!S.data || S.over) return;
+    if (e.key >= '1' && e.key <= '9') {
+      var d = parseInt(e.key, 10);
+      if (d <= NG_MAXDIGIT[S.size]) inputDigit(d);
+    } else if (e.key === 'Backspace' || e.key === 'Delete') {
+      e.preventDefault(); eraseSel();
+    } else if (e.key === 'n' || e.key === 'N') {
+      $('notesBtn').click();
+    } else if (e.key === 'h' || e.key === 'H') {
+      $('hintBtn').click();
+    } else if (e.key.indexOf('Arrow') === 0 && S.sel) {
+      e.preventDefault();
+      var r = S.sel[0], c = S.sel[1];
+      if (e.key === 'ArrowUp') r = Math.max(0, r - 1);
+      if (e.key === 'ArrowDown') r = Math.min(S.size - 1, r + 1);
+      if (e.key === 'ArrowLeft') c = Math.max(0, c - 1);
+      if (e.key === 'ArrowRight') c = Math.min(S.size - 1, c + 1);
+      select(r, c);
+    }
+  });
+
+  newPuzzle(4);
+})();
+</script>
+</body>
+</html>
