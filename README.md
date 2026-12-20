@@ -78,3 +78,7 @@ The suite verifies, for every generated puzzle: exactly one solution, the
 unique solution equals the generated one, givens match the solution, row/col
 sums are correct, a full solve-through wins, a tampered grid doesn't, and
 hints always return the correct digit.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
